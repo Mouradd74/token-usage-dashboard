@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { parseArgs } from 'node:util';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { dirname, resolve } from 'node:path';
@@ -30,27 +31,48 @@ const HELP = `
         --help        Print this
 `;
 
-const args = process.argv.slice(2);
-const flag = (...names) => args.some((arg) => names.includes(arg));
-const value = (...names) => {
-  const at = args.findIndex((arg) => names.includes(arg));
-  return at === -1 ? null : args[at + 1];
-};
+let args;
+try {
+  args = parseArgs({
+    strict: true,
+    options: {
+      port: { type: 'string', short: 'p' },
+      host: { type: 'string', short: 'h' },
+      db: { type: 'string' },
+      open: { type: 'boolean' },
+      'no-open': { type: 'boolean' },
+      version: { type: 'boolean', short: 'v' },
+      help: { type: 'boolean' }
+    }
+  }).values;
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
 
-if (flag('--help')) {
+if (args.help) {
   console.log(HELP);
   process.exit(0);
 }
-if (flag('-v', '--version')) {
+if (args.version) {
   console.log(pkg.version);
   process.exit(0);
 }
 
-const host = value('-h', '--host') ?? process.env.HOST ?? '127.0.0.1';
-const asked = value('-p', '--port') ?? process.env.PORT ?? '4747';
+const host = args.host ?? process.env.HOST ?? '127.0.0.1';
+if (!host || host.startsWith('-')) {
+  console.error('Invalid --host. Supply a bind address after -h or use --help for usage.');
+  process.exit(1);
+}
+const asked = args.port ?? process.env.PORT ?? '4747';
 const wanted = Number(asked);
-const dbPath = value('--db');
-if (dbPath) process.env.AIUSAGE_DB = dbPath;
+if (args.db !== undefined) {
+  if (!args.db) {
+    console.error('Supply a path after --db.');
+    process.exit(1);
+  }
+  process.env.AIUSAGE_DB = args.db;
+}
 
 if (!Number.isInteger(wanted) || wanted < 1 || wanted > 65535) {
   console.error(`${asked} is not a port. Pick a number between 1 and 65535.`);
@@ -58,15 +80,23 @@ if (!Number.isInteger(wanted) || wanted < 1 || wanted > 65535) {
 }
 
 const free = (port) =>
-  new Promise((done) => {
+  new Promise((done, reject) => {
     const probe = createServer()
-      .once('error', () => done(false))
+      .once('error', (error) => {
+        if (error.code === 'EADDRINUSE') done(false);
+        else reject(error);
+      })
       .once('listening', () => probe.close(() => done(true)))
       .listen(port, host);
   });
 
 let port = wanted;
-while (port <= Math.min(65535, wanted + 20) && !(await free(port))) port += 1;
+try {
+  while (port <= Math.min(65535, wanted + 20) && !(await free(port))) port += 1;
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
 if (port > Math.min(65535, wanted + 20)) {
   console.error(`Nothing free between ${wanted} and ${port - 1}. Try another with --port.`);
   process.exit(1);
@@ -81,7 +111,7 @@ const url = `http://${shown.includes(':') ? `[${shown}]` : shown}:${port}`;
 await import(resolve(root, 'build', 'index.js'));
 console.log(`\n  Token usage dashboard is on ${url}\n`);
 
-const wantsBrowser = flag('--open') || (process.stdout.isTTY && !flag('--no-open'));
+const wantsBrowser = args.open || (process.stdout.isTTY && !args['no-open']);
 if (wantsBrowser) {
   const opener =
     process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';

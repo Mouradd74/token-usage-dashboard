@@ -48,6 +48,9 @@ turn off in settings.
 | `--db <path>`          | Where to keep the history                        |
 | `--open` / `--no-open` | Whether to open a browser                        |
 
+Long options accept both `--port 8080` and `--port=8080`. Use `--help` for usage, since
+`-h` sets the host. Only a port already in use triggers a retry on another port.
+
 ---
 
 ## Configuration
