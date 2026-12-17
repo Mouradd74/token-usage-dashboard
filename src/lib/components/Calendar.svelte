@@ -13,6 +13,7 @@
   const LABELS = 32;
 
   let width = $state(680);
+  let selectedDay = $state('');
 
   const iso = (date: Date) => date.toLocaleDateString('en-CA');
 
@@ -48,6 +49,13 @@
     }
     return { cells, weeks: week + 1 };
   });
+
+  const lastIndex = $derived(grid.cells.length - 1);
+  const selectedIndex = $derived.by(() => {
+    const index = grid.cells.findIndex((entry) => entry.day === selectedDay);
+    return index < 0 ? lastIndex : index;
+  });
+  const selected = $derived(grid.cells[selectedIndex].day);
 
   const cell = $derived(Math.max(9, Math.min(30, Math.floor((width - LABELS) / grid.weeks) - GAP)));
   const step = $derived(cell + GAP);
@@ -93,6 +101,18 @@
 </script>
 
 <div class="calendar" bind:clientWidth={width}>
+  <input
+    class="date-control"
+    type="range"
+    min="0"
+    max={lastIndex}
+    value={selectedIndex}
+    aria-label="Daily usage by date"
+    aria-valuetext={dayCaption(selected)}
+    oninput={(event) => {
+      selectedDay = grid.cells[event.currentTarget.valueAsNumber]?.day ?? '';
+    }}
+  />
   <svg
     width={grid.weeks * step + LABELS}
     height={7 * step + 18}
@@ -112,6 +132,7 @@
       <rect
         class="cell"
         class:blank
+        class:selected={entry.day === selected}
         x={LABELS + entry.week * step}
         y={18 + entry.weekday * step}
         width={cell}
@@ -124,6 +145,7 @@
       />
     {/each}
   </svg>
+  <p class="date-caption" aria-hidden="true">{dayCaption(selected)}</p>
 
   <div class="legend">
     <span class="span">{caption}</span>
@@ -139,6 +161,7 @@
 
 <style>
   .calendar {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -148,6 +171,36 @@
   svg {
     align-self: center;
     max-width: 100%;
+  }
+
+  .date-control {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+
+    &:focus-visible + svg {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+
+      .selected {
+        stroke: var(--text);
+        stroke-width: 2px;
+        opacity: 1;
+      }
+    }
+
+    &:focus-visible ~ .date-caption {
+      display: block;
+    }
+  }
+
+  .date-caption {
+    display: none;
+    margin: 0;
+    text-align: center;
+    font-size: 0.85rem;
   }
 
   .axis {

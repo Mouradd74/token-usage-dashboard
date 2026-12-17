@@ -21,7 +21,7 @@ Cost estimates come from current published API rates.
 
 The dashboard shows:
 
-- a calendar heatmap of the past year
+- a calendar heatmap of the past year; Tab to it and use the arrow keys to read each day
 - daily totals, stacked by tool or model
 - the split between fresh input, output, cache reads and cache writes
 - which projects, AI providers and models your tokens went to
