@@ -1,4 +1,11 @@
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -78,6 +85,28 @@ describe('rescanning a transcript that grew', () => {
     await scan();
 
     expect(rows('output')).toEqual([[10], [20]]);
+  });
+
+  it('counts archived Codex sessions without counting moved rollouts twice', async () => {
+    const archive = join(root, 'archived_sessions');
+    mkdirSync(archive);
+    const { scan, rows } = await load();
+    writeFileSync(join(root, 'sessions', 'live.jsonl'), codexCount(5));
+    writeFileSync(join(archive, 'old.jsonl'), codexCount(5));
+    await scan();
+    expect(rows('session')).toEqual([['live'], ['old']]);
+
+    renameSync(join(root, 'sessions', 'live.jsonl'), join(archive, 'live.jsonl'));
+    await scan();
+    expect(rows('session')).toEqual([['live'], ['old']]);
+  });
+
+  it('reads the archive when no active Codex sessions directory exists', async () => {
+    renameSync(join(root, 'sessions'), join(root, 'archived_sessions'));
+    writeFileSync(join(root, 'archived_sessions', 'old.jsonl'), codexCount(5));
+    const { scan, rows } = await load();
+    await scan();
+    expect(rows('session')).toEqual([['old']]);
   });
 
   it('remembers which model and project a Codex rollout was on', async () => {

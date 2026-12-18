@@ -1,4 +1,4 @@
-import { basename, join } from 'node:path';
+import { basename } from 'node:path';
 import { config } from '../config';
 import { jsonLines, num, type Event, type FileSource, type Parsed, type Window } from './types';
 
@@ -28,7 +28,8 @@ function window(id: string, limit: Limit | undefined, plan: string, seenAt: numb
 export const codex: FileSource = {
   id: 'codex',
   label: 'Codex',
-  root: join(config.codexDir, 'sessions'),
+  root: config.codexDir,
+  subdirs: ['sessions', 'archived_sessions'],
   ext: '.jsonl',
 
   parse(path, text, state = {}): Parsed {

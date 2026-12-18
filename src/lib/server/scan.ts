@@ -31,10 +31,23 @@ let finishedAt = 0;
 
 async function listFiles(source: Source): Promise<string[]> {
   if ('load' in source) return stat(source.root).then(() => [source.root]);
-  const entries = await readdir(source.root, { recursive: true, withFileTypes: true });
-  return entries
-    .filter((entry) => entry.isFile() && entry.name.endsWith(source.ext))
-    .map((entry) => join(entry.parentPath, entry.name));
+  const roots = source.subdirs?.map((dir) => join(source.root, dir)) ?? [source.root];
+  const files: string[] = [];
+  let found = false;
+  for (const root of roots) {
+    try {
+      const entries = await readdir(root, { recursive: true, withFileTypes: true });
+      found = true;
+      for (const entry of entries) {
+        if (entry.isFile() && entry.name.endsWith(source.ext))
+          files.push(join(entry.parentPath, entry.name));
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+  if (!found) throw new Error(`No source directory under ${source.root}`);
+  return files;
 }
 
 /** Transcripts only ever grow, so a file carries on from where the last scan stopped */

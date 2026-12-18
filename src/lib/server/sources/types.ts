@@ -36,6 +36,7 @@ export type Parsed = {
 type Named = { id: string; label: string; root: string };
 
 export type FileSource = Named & {
+  subdirs?: string[];
   ext: string;
   parse(path: string, text: string, state?: State): Parsed;
 };
