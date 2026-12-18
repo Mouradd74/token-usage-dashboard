@@ -58,6 +58,10 @@ Long options accept both `--port 8080` and `--port=8080`. Use `--help` for usage
 Most of it lives behind the gear icon: theme, default range, how often to rescan, whether to ask
 Anthropic for your plan windows, and price overrides for any model we've got wrong or don't know.
 
+Enter prices in dollars per million tokens, e.g. `1.50`, `1,50` or `$1.50`. Overrides keep the
+model's built-in cache rates relative to the input price. For unknown models, cache reads cost 10%
+of the input price and writes cost 125%.
+
 Paths are environment variables, since they're needed before the app starts. See
 [`.env.example`](https://github.com/NotAFlightRisk/token-usage-dashboard/blob/main/.env.example) for the full list. The ones you'll actually want are
 `AIUSAGE_DB`, `AIUSAGE_CLAUDE_DIR` and `AIUSAGE_CODEX_DIR`.

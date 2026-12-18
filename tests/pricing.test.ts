@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { costOf, rateFor } from '../src/lib/pricing';
+import { costOf, parsePrice, priceOverride, rateFor, RATES } from '../src/lib/pricing';
 import { providerFor } from '../src/lib/providers';
 
 const tokens = { input: 1_000_000, output: 0, cache_read: 0, cache_write: 0, cache_write_long: 0 };
@@ -69,6 +69,50 @@ describe('pricing', () => {
   it('charges an hour in the cache at twice the input price', () => {
     const write = { ...tokens, input: 0, cache_write: 1_000_000, cache_write_long: 600_000 };
     expect(costOf('claude-opus-5', write)).toBeCloseTo(0.4 * 5 * 1.25 + 0.6 * 5 * 2);
+  });
+});
+
+describe('custom prices', () => {
+  it.each([
+    ['0', 0],
+    ['1,5', 1.5],
+    ['$5', 5],
+    [' $ 1,50 ', 1.5],
+    ['.25', 0.25],
+    ['1e-3', 0.001]
+  ])('reads %s as a dollar amount', (text, amount) => {
+    expect(parsePrice(text)).toBe(amount);
+  });
+
+  it('refuses empty, negative, ambiguous and non-finite amounts', () => {
+    const invalid = ['', ' ', '$', '5$', 'abc', '-1', '$-2', '1,2,3', '1,2.3', '0x10', '1e999'];
+    for (const text of invalid) {
+      expect(parsePrice(text), text).toBeNull();
+    }
+  });
+
+  it('keeps every listed rate intact when its prices are entered again', () => {
+    for (const [model, rate] of Object.entries(RATES)) {
+      expect(priceOverride(model, rate.input, rate.output), model).toEqual(rate);
+    }
+  });
+
+  it('scales cache prices for snapshots and preserves free writes', () => {
+    expect(priceOverride('anthropic/claude-opus-5-5-20260101', 8, 30)).toEqual({
+      input: 8,
+      output: 30,
+      cacheRead: 0.4,
+      cacheWrite: 10
+    });
+    expect(priceOverride('gpt-5', 2, 10)?.cacheWrite).toBe(0);
+  });
+
+  it('refuses a finite price that would save an infinite cache write', () => {
+    expect(priceOverride('new-model', Number.MAX_VALUE, 1)).toBeNull();
+  });
+
+  it('keeps the default cache ratios for unknown models', () => {
+    expect(priceOverride('new-model', 2, 5)).toMatchObject({ cacheRead: 0.2, cacheWrite: 2.5 });
   });
 });
 

@@ -86,6 +86,30 @@ export function rateFor(model: string, overrides: Record<string, Rate> = {}): Ra
   return match ? table[match] : null;
 }
 
+export function parsePrice(text: string): number | null {
+  const amount = text
+    .trim()
+    .replace(/^\$\s*/, '')
+    .replace(',', '.');
+  if (!/^\+?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i.test(amount)) return null;
+  const price = Number(amount);
+  return Number.isFinite(price) ? price : null;
+}
+
+/** Scale both cache prices from the built-in rate, even when replacing an override. */
+export function priceOverride(model: string, input: number, output: number): Rate | null {
+  const base = rateFor(model);
+  const rate = base?.input
+    ? {
+        input,
+        output,
+        cacheRead: input * (base.cacheRead / base.input),
+        cacheWrite: input * (base.cacheWrite / base.input)
+      }
+    : anthropic(input, output);
+  return Object.values(rate).every(Number.isFinite) ? rate : null;
+}
+
 /** Null rather than zero for a model we have no price for, so the UI can own up to it. */
 export function costOf(
   model: string,

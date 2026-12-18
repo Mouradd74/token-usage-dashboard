@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { RANGES } from '#lib/range.js';
   import { SCAN_INTERVALS } from '#lib/intervals.js';
   import { plural, relative } from '#lib/format.js';
-  import { RATES, type Rate } from '#lib/pricing.js';
+  import { parsePrice, priceOverride, RATES, type Rate } from '#lib/pricing.js';
   import { THEMES, type Theme } from '#lib/themes.js';
   import type { Usage } from '#lib/types.js';
 
@@ -34,9 +35,25 @@
   } = $props();
 
   let dialog: HTMLDialogElement;
-  let priceModel = $state('');
-  let priceIn = $state('');
-  let priceOut = $state('');
+  let priceForm: HTMLDivElement;
+  let draft = $state({ model: '', input: '', output: '' });
+  let tried = $state(false);
+  const model = $derived(draft.model.trim());
+  const input = $derived(parsePrice(draft.input));
+  const output = $derived(parsePrice(draft.output));
+  const rate = $derived(
+    input === null || output === null ? null : priceOverride(model, input, output)
+  );
+  const errors = $derived({
+    model: !model && 'Enter a model ID',
+    input: input === null ? 'Use 0 or more' : output !== null && !rate && 'Too large',
+    output: output === null && 'Use 0 or more'
+  });
+  const priceFields = [
+    { key: 'model', label: 'Model ID', placeholder: 'model id' },
+    { key: 'input', label: 'Input price', placeholder: 'in' },
+    { key: 'output', label: 'Output price', placeholder: 'out' }
+  ] as const;
 
   $effect(() => {
     if (open && !dialog.open) dialog.showModal();
@@ -45,21 +62,17 @@
 
   const overrides = $derived(Object.entries(saved.prices));
 
-  function addPrice() {
-    if (!priceModel.trim() || !priceIn.trim() || !priceOut.trim()) return;
-    const input = Number(priceIn);
-    const output = Number(priceOut);
-    const priced = [input, output].every((value) => Number.isFinite(value) && value >= 0);
-    if (!priced) return;
-    onsave({
-      prices: {
-        ...saved.prices,
-        [priceModel.trim()]: { input, output, cacheRead: input * 0.1, cacheWrite: input * 1.25 }
-      }
-    });
-    priceModel = '';
-    priceIn = '';
-    priceOut = '';
+  async function addPrice() {
+    if (!model || !rate) {
+      tried = true;
+      await tick();
+      priceForm.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus();
+      priceForm.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    onsave({ prices: { ...saved.prices, [model]: rate } });
+    tried = false;
+    draft = { model: '', input: '', output: '' };
   }
 
   function dropPrice(model: string) {
@@ -202,10 +215,23 @@
           {/each}
         </ul>
       {/if}
-      <div class="add">
-        <input placeholder="model id" bind:value={priceModel} />
-        <input placeholder="in" inputmode="decimal" bind:value={priceIn} />
-        <input placeholder="out" inputmode="decimal" bind:value={priceOut} />
+      <div class="add" bind:this={priceForm}>
+        {#each priceFields as { key, label, placeholder } (key)}
+          {@const error = tried && errors[key]}
+          <div>
+            <input
+              {placeholder}
+              aria-label={label}
+              inputmode={key === 'model' ? 'text' : 'decimal'}
+              bind:value={draft[key]}
+              aria-invalid={!!error}
+              aria-describedby={error ? `price-${key}-error` : undefined}
+            />
+            {#if error}
+              <small id={`price-${key}-error`} role="alert">{error}</small>
+            {/if}
+          </div>
+        {/each}
         <button type="button" class="action" onclick={addPrice}>Add</button>
       </div>
     </section>
@@ -427,7 +453,32 @@
 
   .add {
     display: grid;
-    grid-template-columns: 1fr 72px 72px auto;
+    grid-template-columns: minmax(0, 1fr) 5.5rem 5.5rem auto;
+    scroll-margin-bottom: var(--pad);
+    align-items: start;
     gap: 6px;
+
+    @media (max-width: 460px) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+
+      div:first-child {
+        grid-column: 1 / -1;
+      }
+    }
+
+    input {
+      width: 100%;
+
+      &[aria-invalid='true'] {
+        border-color: var(--bad);
+      }
+    }
+
+    small {
+      display: block;
+      margin-top: 6px;
+      color: var(--bad);
+      font-size: 0.75rem;
+    }
   }
 </style>
