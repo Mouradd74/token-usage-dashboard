@@ -115,9 +115,11 @@ const wantsBrowser = args.open || (process.stdout.isTTY && !args['no-open']);
 if (wantsBrowser) {
   const opener =
     process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
-  spawn(opener, [url], {
+  const browser = spawn(opener, [url], {
     stdio: 'ignore',
     detached: true,
     shell: process.platform === 'win32'
-  }).unref();
+  });
+  browser.once('error', () => console.warn(`Open ${url} in your browser`));
+  browser.unref();
 }

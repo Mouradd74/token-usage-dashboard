@@ -63,3 +63,14 @@ it.each([
   expect(result.stderr).toContain(expected);
   expect(result.stdout).toBe('');
 });
+
+it.skipIf(process.platform === 'win32')('keeps running when no browser opener is installed', () => {
+  const result = spawnSync(process.execPath, [cli, '--open'], {
+    encoding: 'utf8',
+    env: { ...process.env, PATH: root, HOST: '127.0.0.1', PORT: '4747' }
+  });
+  expect(result.status).toBe(0);
+  const url = result.stdout.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+  expect(url).toBeDefined();
+  expect(result.stderr).toContain(`Open ${url} in your browser`);
+});
