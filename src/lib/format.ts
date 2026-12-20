@@ -1,3 +1,5 @@
+import { splitModelId } from './model-id';
+
 const UNITS = [
   { at: 1e12, suffix: 'T' },
   { at: 1e9, suffix: 'B' },
@@ -88,8 +90,7 @@ export const projectName = (path: string) =>
     : 'unknown';
 
 /** Drops the vendor prefix and the release stamp vendors tack on the end. */
-export const modelName = (model: string) =>
-  (model.includes('/') ? model.slice(model.indexOf('/') + 1) : model).replace(/-\d{8}$/, '');
+export const modelName = (model: string) => splitModelId(model).name.replace(/-\d{8}$/, '');
 
 export function delta(now: number, before: number): { text: string; tone: string } | null {
   if (!before) return null;

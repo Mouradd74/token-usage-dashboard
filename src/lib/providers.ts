@@ -1,3 +1,5 @@
+import { splitModelId } from './model-id';
+
 export type Provider = {
   id: string;
   label: string;
@@ -29,9 +31,11 @@ const MATCHES: [RegExp, string][] = [
 
 /** Vendor-prefixed ids like `anthropic/claude-sonnet-5` come back from OpenRouter. */
 export function providerFor(model: string): string {
-  const name = model.includes('/') ? model.slice(model.indexOf('/') + 1) : model;
-  const vendor = model.includes('/') ? model.slice(0, model.indexOf('/')).toLowerCase() : '';
-  if (PROVIDERS.some((provider) => provider.id === vendor)) return vendor;
+  const { name, prefixes } = splitModelId(model);
+  for (const prefix of prefixes.reverse()) {
+    const vendor = prefix.toLowerCase();
+    if (PROVIDERS.some((provider) => provider.id === vendor)) return vendor;
+  }
   return MATCHES.find(([pattern]) => pattern.test(name.toLowerCase()))?.[1] ?? 'unknown';
 }
 

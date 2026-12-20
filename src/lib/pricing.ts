@@ -1,3 +1,5 @@
+import { splitModelId } from './model-id';
+
 export type Rate = { input: number; output: number; cacheRead: number; cacheWrite: number };
 
 /** `cache_write_long` is the hour-long part of `cache_write`, not more on top of it */
@@ -73,7 +75,9 @@ export const RATES: Record<string, Rate> = {
 export function rateFor(model: string, overrides: Record<string, Rate> = {}): Rate | null {
   const table = { ...RATES, ...overrides };
   if (table[model]) return table[model];
-  const name = model.includes('/') ? model.slice(model.indexOf('/') + 1) : model;
+  const { name: raw } = splitModelId(model);
+  if (table[raw]) return table[raw];
+  const name = raw.startsWith('claude-') ? raw.replace(/(\d)\.(?=\d)/g, '$1-') : raw;
   if (table[name]) return table[name];
   // only a date or a tag is the same model, a mini or a newer version isn't
   const match = Object.keys(table)
