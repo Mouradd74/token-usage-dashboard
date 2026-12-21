@@ -1,3 +1,5 @@
+import { config } from './config';
+import { db } from './db';
 import { scan } from './scan';
 import { refreshClaudeWindows } from './windows';
 import { settings } from './settings';
@@ -32,6 +34,14 @@ export function schedule(): void {
 
 export function boot(): void {
   if (timer) return;
+  try {
+    db();
+  } catch (error) {
+    throw new Error(
+      `Can't open the database at ${config.dbPath}: ${describe(error)}. Pass --db somewhere writable.`,
+      { cause: error }
+    );
+  }
   schedule();
   void refresh();
 }

@@ -66,6 +66,10 @@ Paths are environment variables, since they're needed before the app starts. See
 [`.env.example`](https://github.com/NotAFlightRisk/token-usage-dashboard/blob/main/.env.example) for the full list. The ones you'll actually want are
 `AIUSAGE_DB`, `AIUSAGE_CLAUDE_DIR` and `AIUSAGE_CODEX_DIR`.
 
+If it can't open the database at startup, it stops and tells you the path, so pass `--db`
+somewhere writable. Once it's running, `/healthz` returns a 503 whenever the database can't
+be read.
+
 ---
 
 ## Supported tools
