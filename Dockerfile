@@ -12,7 +12,9 @@ ENV NODE_ENV=production HOST=0.0.0.0 PORT=8080 AIUSAGE_DB=/data/usage.db
 COPY --from=build /app/build ./build
 COPY --from=build /app/bin ./bin
 COPY --from=build /app/package.json ./
-RUN mkdir /data && chown node:node /data
+# Numeric --user overrides may have no entry in /etc/passwd.
+ENV HOME=/home/node
+RUN mkdir -m 1777 /data
 USER node
 VOLUME /data
 EXPOSE 8080

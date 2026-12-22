@@ -95,6 +95,7 @@ or days and hours come out in UTC:
 
 ```shell
 docker run -p 127.0.0.1:8080:8080 \
+  --user "$(id -u):$(id -g)" \
   -e TZ=Europe/London \
   -v ~/.claude:/home/node/.claude:ro \
   -v ~/.codex:/home/node/.codex:ro \
@@ -102,6 +103,10 @@ docker run -p 127.0.0.1:8080:8080 \
   -v token-usage:/data \
   notaflightrisk/token-usage-dashboard
 ```
+
+On Linux, matching your user and group lets the container read private transcripts without
+changing their permissions. A new data volume accepts this user. If an existing volume
+already belongs to another user, keep using its original owner or migrate the data first.
 
 There's a compose file in [`docker/`](https://github.com/NotAFlightRisk/token-usage-dashboard/blob/main/docker/compose.yaml) if you'd rather. The container has
 to bind `0.0.0.0` internally, so publish the port to localhost like that unless something in

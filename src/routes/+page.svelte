@@ -181,14 +181,18 @@
         label: tool.label,
         detail: slice
           ? `${full(slice.sessions)} ${plural(slice.sessions, 'session')}`
-          : 'not found',
+          : source.unreadable
+            ? 'unreadable'
+            : 'not found',
         value: slice ? measure(slice) : 0,
         display: slice ? show(slice) : '--',
         colour: tool.colour,
         mark: source.id,
         hint: source.present
           ? `${full(source.files)} ${plural(source.files, 'file')} under ${source.root}`
-          : `Nothing at ${source.root}`
+          : source.unreadable
+            ? `Could not read ${source.root}`
+            : `Nothing at ${source.root}`
       };
     })
   );

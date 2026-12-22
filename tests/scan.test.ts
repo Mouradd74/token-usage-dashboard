@@ -51,6 +51,27 @@ beforeEach(() => {
   process.env.AIUSAGE_OPENCODE_DIR = join(root, 'none');
 });
 
+it('distinguishes an unreadable root from a missing one and clears the warning on recovery', async () => {
+  const projects = join(root, 'projects');
+  renameSync(projects, join(root, 'saved'));
+  const { scan } = await load();
+  const { problems } = await import('../src/lib/server/problems');
+  const claude = async () => (await scan()).find((stat) => stat.id === 'claude-code');
+  expect(await claude()).toMatchObject({ present: false });
+  expect(problems()).toEqual([]);
+
+  // A file in place of a directory fails even when tests run as root.
+  writeFileSync(projects, 'not a directory');
+  expect(await claude()).toMatchObject({ unreadable: true });
+  expect(problems()).toContainEqual(
+    expect.objectContaining({ scope: 'Claude Code', message: expect.stringContaining(projects) })
+  );
+  renameSync(projects, join(root, 'file'));
+  renameSync(join(root, 'saved'), projects);
+  expect(await claude()).toMatchObject({ present: true });
+  expect(problems()).toEqual([]);
+});
+
 describe('rescanning a transcript that grew', () => {
   it('reads only the lines added since the last scan', async () => {
     const path = join(root, 'projects', 'a.jsonl');

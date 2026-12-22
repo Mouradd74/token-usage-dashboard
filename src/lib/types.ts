@@ -69,6 +69,7 @@ export type Usage = {
     label: string;
     root: string;
     present: boolean;
+    unreadable?: boolean;
     files: number;
     events: number;
   }[];

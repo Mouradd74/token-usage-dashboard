@@ -11,6 +11,7 @@ export type SourceStat = {
   label: string;
   root: string;
   present: boolean;
+  unreadable?: boolean;
   files: number;
   events: number;
 };
@@ -29,7 +30,7 @@ let running: Promise<SourceStat[]> | null = null;
 let last: SourceStat[] = [];
 let finishedAt = 0;
 
-async function listFiles(source: Source): Promise<string[]> {
+async function listFiles(source: Source): Promise<string[] | null> {
   if ('load' in source) return stat(source.root).then(() => [source.root]);
   const roots = source.subdirs?.map((dir) => join(source.root, dir)) ?? [source.root];
   const files: string[] = [];
@@ -46,8 +47,7 @@ async function listFiles(source: Source): Promise<string[]> {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
   }
-  if (!found) throw new Error(`No source directory under ${source.root}`);
-  return files;
+  return found ? files : null;
 }
 
 /** Transcripts only ever grow, so a file carries on from where the last scan stopped */
@@ -104,13 +104,25 @@ async function scanSource(source: Source): Promise<SourceStat> {
     events: 0
   };
 
-  let paths: string[];
+  const problem = `source:${source.id}`;
+  let paths: string[] | null;
   try {
     paths = await listFiles(source);
-  } catch {
-    state.present = false;
-    return state;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      report({
+        id: problem,
+        level: 'warn',
+        scope: source.label,
+        message: `Could not read ${source.root}`,
+        hint: describe(error)
+      });
+      return { ...state, present: false, unreadable: true };
+    }
+    paths = null;
   }
+  resolve(problem);
+  if (!paths) return { ...state, present: false };
 
   const handle = db();
   const known = new Map(

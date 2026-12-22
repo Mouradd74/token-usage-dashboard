@@ -157,7 +157,11 @@
               <code>{source.root}</code>
             </div>
             <span class="badge" class:on={source.present}>
-              {source.present ? `${source.files} ${plural(source.files, 'file')}` : 'not found'}
+              {source.present
+                ? `${source.files} ${plural(source.files, 'file')}`
+                : source.unreadable
+                  ? 'unreadable'
+                  : 'not found'}
             </span>
           </li>
         {/each}
