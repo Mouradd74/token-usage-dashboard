@@ -41,6 +41,9 @@ That's it. It finds your transcripts, reads them, and opens on
 Nothing leaves the machine except the one call to Anthropic for your plan windows, which you can
 turn off in settings.
 
+On the first run, the dashboard flags incomplete totals while it reads your transcripts.
+It refreshes automatically when the scan finishes.
+
 | Flag                   | What it does                                     |
 | ---------------------- | ------------------------------------------------ |
 | `-p, --port <n>`       | Port to listen on, or the next free one after it |

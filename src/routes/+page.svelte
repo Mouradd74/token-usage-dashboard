@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { watchFirstScan } from '#lib/first-scan.js';
   import { goto } from '$app/navigation';
   import Panel from '#lib/components/Panel.svelte';
   import Segmented from '#lib/components/Segmented.svelte';
@@ -78,6 +79,10 @@
     showing = query;
     void goto(`?${query}`, { shallow: true, replace: true });
     void pull(query);
+  });
+
+  $effect(() => {
+    if (!usage.scannedAt) return watchFirstScan(() => pull(showing));
   });
 
   $effect(() => {
@@ -306,7 +311,7 @@
       class="icon"
       class:busy
       aria-label="Rescan now"
-      use:tooltip={`Last scan ${relative(usage.scannedAt)}`}
+      use:tooltip={usage.scannedAt ? `Last scan ${relative(usage.scannedAt)}` : 'Scanning…'}
       onclick={rescan}
     >
       <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -349,6 +354,9 @@
 
 <main>
   <h1 class="visually-hidden">Token usage dashboard</h1>
+  {#if !usage.scannedAt}
+    <p role="status" class="empty">Reading your transcripts… Totals may be incomplete.</p>
+  {/if}
   <Figures
     totals={usage.totals}
     previous={usage.previous}
@@ -512,7 +520,7 @@
           month: 'short',
           year: 'numeric'
         })} ·{/if}
-      Scanned {relative(usage.scannedAt)}
+      {usage.scannedAt ? `Scanned ${relative(usage.scannedAt)}` : 'Scanning…'}
     </span>
   </footer>
 </main>
