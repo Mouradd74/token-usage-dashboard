@@ -43,10 +43,10 @@ body:
     attributes:
       label: How are you running it?
       options:
-        - The hosted app
+        - npx or npm
         - Docker
-        - Self-hosted from source
-        - Vercel or similar
+        - From a release
+        - From source
         - Other
     validations:
       required: true

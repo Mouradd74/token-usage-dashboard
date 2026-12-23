@@ -5,10 +5,23 @@ services:
       - '127.0.0.1:8080:8080'
     environment:
       TZ: ${TZ:-UTC}
+    # Take out any tool you don't use, it won't start without the folder
     volumes:
-      - ${HOME}/.claude:/home/node/.claude:ro
-      - ${HOME}/.codex:/home/node/.codex:ro
-      - ${HOME}/.local/share/opencode:/home/node/.local/share/opencode:ro
+      - type: bind
+        source: ${HOME}/.claude
+        target: /home/node/.claude
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${HOME}/.codex
+        target: /home/node/.codex
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${HOME}/.local/share/opencode
+        target: /home/node/.local/share/opencode
+        read_only: true
+        bind: { create_host_path: false }
       - token-usage:/data
     restart: unless-stopped
 

@@ -107,6 +107,9 @@ docker run -p 127.0.0.1:8080:8080 \
   notaflightrisk/token-usage-dashboard
 ```
 
+Leave out the `-v` line for any tool you don't use. On Linux, Docker would otherwise make the
+missing folder as root, and the tool couldn't write to it if you installed it later.
+
 On Linux, matching your user and group lets the container read private transcripts without
 changing their permissions. A new data volume accepts this user. If an existing volume
 already belongs to another user, keep using its original owner or migrate the data first.
