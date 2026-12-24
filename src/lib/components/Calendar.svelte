@@ -8,6 +8,7 @@
     $props();
 
   const GAP = 3;
+  const MIN_CELL = 9;
   const MIN_WEEKS = 18;
   const MAX_WEEKS = 53;
   const LABELS = 32;
@@ -22,6 +23,9 @@
 
   const byDay = $derived(new Map(days.map((day) => [day.day, day])));
 
+  /** Leaves a column spare, as the first week is padded back to its Monday. */
+  const fits = $derived(Math.max(1, Math.floor((width - LABELS) / (MIN_CELL + GAP)) - 1));
+
   const start = $derived(oldest ? iso(new Date(oldest)) : (days[0]?.day ?? ''));
 
   /** Shows at least a quarter, so a fresh install still reads as a calendar. */
@@ -31,7 +35,7 @@
 
     const first = new Date(days.length ? `${days[0].day}T00:00:00` : today);
     const floor = new Date(today);
-    floor.setDate(floor.getDate() - (MAX_WEEKS * 7 - 1));
+    floor.setDate(floor.getDate() - (Math.min(MAX_WEEKS, fits) * 7 - 1));
     const shown = new Date(today);
     shown.setDate(shown.getDate() - (MIN_WEEKS * 7 - 1));
 
@@ -57,7 +61,9 @@
   });
   const selected = $derived(grid.cells[selectedIndex].day);
 
-  const cell = $derived(Math.max(9, Math.min(30, Math.floor((width - LABELS) / grid.weeks) - GAP)));
+  const cell = $derived(
+    Math.max(MIN_CELL, Math.min(30, Math.floor((width - LABELS) / grid.weeks) - GAP))
+  );
   const step = $derived(cell + GAP);
 
   /** Quantile buckets, or one loud day flattens every other square to nothing. */
@@ -82,7 +88,8 @@
         seen.push({ label, week: entry.week });
       }
     }
-    return seen;
+    // Too few weeks of the first month and its label runs into the next
+    return seen[1]?.week < 3 ? seen.slice(1) : seen;
   });
 
   const dayCaption = (day: string) => {

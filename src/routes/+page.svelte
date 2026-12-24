@@ -369,7 +369,7 @@
     <Panel
       title="Every day so far"
       span={8}
-      hint="One square per day, whatever range is picked above. Outlined days are before your records start."
+      hint="One square per day, as far back as fits, whatever range is picked above. Outlined days are before your records start."
     >
       <Calendar days={usage.calendar} {metric} oldest={usage.oldest} />
     </Panel>
