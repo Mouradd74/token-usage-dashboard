@@ -66,6 +66,16 @@ beforeAll(async () => {
 });
 
 describe('usage', () => {
+  it('bounds the trend by the requested dates or the oldest record for all time', () => {
+    const window = filters();
+    expect(usage(window).trendBounds).toEqual({
+      from: localDay(new Date(window.from)),
+      to: localDay(new Date(window.to))
+    });
+    const all = filters({ range: 'all', from: 0, tools: ['codex'] });
+    expect(usage(all).trendBounds.from).toBe(localDay(new Date(now - 40 * DAY)));
+  });
+
   it('totals only what is inside the range', () => {
     const result = usage(filters());
     expect(result.totals.total).toBe(15_000_000);

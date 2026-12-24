@@ -1,13 +1,15 @@
 <script lang="ts">
   import { tooltip } from '#lib/tooltip.js';
   import { compact, dayLabel, money, moneyCompact } from '#lib/format.js';
-  import type { DayPoint } from '#lib/types.js';
+  import type { DayPoint, Usage } from '#lib/types.js';
 
   let {
+    bounds,
     series,
     keys,
     metric
   }: {
+    bounds: Usage['trendBounds'];
     series: DayPoint[];
     keys: { id: string; label: string; colour: string }[];
     metric: 'tokens' | 'cost';
@@ -18,23 +20,37 @@
 
   const columns = $derived.by(() => {
     const days = new Map<string, { day: string; total: number; parts: Map<string, number> }>();
+    if (!bounds.from) return [];
+    // Step through date-only keys in UTC so DST cannot skip or repeat a day.
+    const end = new Date(bounds.to);
+    const cursor = new Date(bounds.from);
+    while (cursor <= end) {
+      const day = cursor.toISOString().slice(0, 10);
+      days.set(day, { day, total: 0, parts: new Map() });
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
     for (const point of series) {
-      const entry = days.get(point.day) ?? { day: point.day, total: 0, parts: new Map() };
+      const entry = days.get(point.day);
+      if (!entry) continue;
       entry.total += amount(point);
       entry.parts.set(point.key, (entry.parts.get(point.key) ?? 0) + amount(point));
-      days.set(point.day, entry);
     }
-    return [...days.values()].sort((a, b) => a.day.localeCompare(b.day));
+    return [...days.values()];
   });
 
   const peak = $derived(Math.max(1, ...columns.map((column) => column.total)));
+
+  const label = (day: string) =>
+    bounds.from?.slice(0, 4) === bounds.to.slice(0, 4)
+      ? dayLabel(day)
+      : dayLabel(day) + ' ' + day.slice(0, 4);
 
   const caption = (column: { day: string; total: number; parts: Map<string, number> }) => {
     const parts = keys
       .filter((key) => column.parts.get(key.id))
       .map((key) => `${key.label} ${format(column.parts.get(key.id) ?? 0)}`)
       .join(', ');
-    return `${dayLabel(column.day)} - ${format(column.total)}${parts ? ` (${parts})` : ''}`;
+    return `${label(column.day)} - ${format(column.total)}${parts ? ` (${parts})` : ''}`;
   };
 
   const tickLabel = (value: number) => (metric === 'cost' ? moneyCompact(value) : compact(value));
@@ -49,7 +65,7 @@
     {#each ticks as tick (tick.at)}
       <div class="tick" style="bottom: {tick.at * 100}%"><span>{tick.label}</span></div>
     {/each}
-    <div class="bars">
+    <div class="bars" style:--days={columns.length || 1}>
       {#each columns as column (column.day)}
         <div class="column" use:tooltip={caption(column)}>
           <div class="stack" style="height: {(column.total / peak) * 100}%">
@@ -65,8 +81,8 @@
     </div>
   </div>
   <div class="axis">
-    <span>{columns.length ? dayLabel(columns[0].day) : ''}</span>
-    <span>{columns.length ? dayLabel(columns[columns.length - 1].day) : ''}</span>
+    <span>{columns.length ? label(columns[0].day) : ''}</span>
+    <span>{columns.length ? label(columns[columns.length - 1].day) : ''}</span>
   </div>
 </div>
 
@@ -108,13 +124,13 @@
     position: relative;
     display: flex;
     align-items: flex-end;
-    gap: 2px;
+    gap: min(2px, calc(25% / var(--days)));
     height: 100%;
   }
 
   .column {
     flex: 1;
-    min-width: 3px;
+    min-width: 0;
     height: 100%;
     display: flex;
     align-items: flex-end;
@@ -130,6 +146,7 @@
     display: flex;
     flex-direction: column-reverse;
     width: 100%;
+    min-width: 2px;
     min-height: 2px;
     overflow: hidden;
     border-radius: 3px;

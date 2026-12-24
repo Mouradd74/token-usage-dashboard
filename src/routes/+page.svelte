@@ -405,6 +405,7 @@
         />
       {/snippet}
       <Trend
+        bounds={usage.trendBounds}
         series={trendBy === 'tool' ? usage.series : usage.seriesByModel}
         keys={trendKeys}
         {metric}

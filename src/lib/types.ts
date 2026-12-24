@@ -56,6 +56,7 @@ export type Usage = {
   byTool: Slice[];
   byModel: Slice[];
   byProject: Slice[];
+  trendBounds: { from: string | null; to: string };
   series: DayPoint[];
   seriesByModel: DayPoint[];
   calendar: { day: string; total: number; cost: number | null; events: number }[];

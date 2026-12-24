@@ -2,7 +2,7 @@ import { db, readMeta } from './db';
 import { previousRange } from '../range';
 import { costOf, totalOf, type Rate, type Tokens } from '../pricing';
 import type { DayPoint, Filters, SessionRow, Slice, Usage, WindowRow } from '../types';
-import { scanState } from './scan';
+import { localDay, scanState } from './scan';
 import { problems } from './problems';
 import { priceOverrides } from './settings';
 
@@ -289,6 +289,7 @@ function rollup(filters: Filters): Usage {
   const byModel = grouped('model', filters, overrides);
   const oldest = (db().prepare('select min(ts) ts from events').get() as Row)?.ts;
   const state = scanState();
+  const start = filters.range === 'all' ? oldest : filters.from;
 
   return {
     generatedAt: Date.now(),
@@ -298,6 +299,11 @@ function rollup(filters: Filters): Usage {
     byTool: grouped('tool', filters, overrides),
     byModel,
     byProject: top(grouped('project', filters, overrides)),
+    // Use the same time zone as the stored day keys, even for remote viewers.
+    trendBounds: {
+      from: start == null ? null : localDay(new Date(Number(start))),
+      to: localDay(new Date(filters.to))
+    },
     series: series(filters, 'tool', overrides),
     seriesByModel: series(filters, 'model', overrides),
     calendar: calendar(filters, overrides),
