@@ -17,6 +17,8 @@ const LABELS: Record<string, [string, number]> = {
 
 type Window = { used_percentage?: number; utilization?: number; resets_at?: string | number };
 
+const KEYCHAIN = " On a Mac your login is in the Keychain, which this can't read.";
+
 const EVERY = 10 * 60_000;
 const AFTER_429 = 30 * 60_000;
 let nextAt = 0;
@@ -93,6 +95,7 @@ export async function refreshClaudeWindows(force = false): Promise<void> {
   } catch (error) {
     const limited = describe(error).includes('429');
     if (limited) limitedUntil = Date.now() + AFTER_429;
+    const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
     report({
       id: 'windows:claude',
       level: 'info',
@@ -102,7 +105,7 @@ export async function refreshClaudeWindows(force = false): Promise<void> {
         : 'Could not read your 5-hour and 7-day windows',
       hint: limited
         ? 'Trying again in half an hour. Anything shown is the last good read.'
-        : `${describe(error)}. Sign in with Claude Code, or turn the check off in settings.`
+        : `${describe(error)}. Sign in with Claude Code, or turn the check off in settings.${missing ? KEYCHAIN : ''}`
     });
   }
 }
