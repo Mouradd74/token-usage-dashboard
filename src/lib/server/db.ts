@@ -109,22 +109,29 @@ update events set
   hour = cast(strftime('%H', ts / 1000, 'unixepoch', 'localtime') as integer)
 `;
 
-// Rebuild Codex usage once with the fork-aware reader. Deleted transcripts
-// cannot be scanned again, so their cached events must survive.
+/** Move the machine and every stored day is an hour or a date out, so redo them once. */
+function rebucket(handle: DatabaseSync): void {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'unknown';
+  if (readMeta('timezone') === zone) return;
+  handle.exec(REBUCKET);
+  writeMeta('timezone', zone);
+}
+
+/** Forks used to count twice, so any Codex file that's still around gets read again, once */
 function clearCodexForks(handle: DatabaseSync): void {
   if (readMeta('codex_forks')) return;
-  const files = handle.prepare("select path from files where tool = 'codex'").all();
-  const remove = handle.prepare("delete from events where tool = 'codex' and id >= ? and id < ?");
-  const forget = handle.prepare('delete from files where path = ?');
+  const files = handle.prepare("select path from files where tool = 'codex'").all() as {
+    path: string;
+  }[];
+  const removeEvents = handle.prepare('delete from events where id >= ? and id < ?');
+  const removeFile = handle.prepare('delete from files where path = ?');
   handle.exec('begin');
   try {
-    for (const { path } of files) {
-      if (typeof path !== 'string' || !existsSync(path)) continue;
+    for (const { path } of files.filter((file) => existsSync(file.path))) {
       const prefix = `codex:${basename(path, '.jsonl')}:`;
-      // Event IDs end in a decimal total. Bound the prefix lookup by the next
-      // character after '9' so SQLite can use the primary key index.
-      remove.run(prefix + '0', prefix + ':');
-      forget.run(path);
+      // ':' sorts straight after '9', so this is every id that ends in a number
+      removeEvents.run(`${prefix}0`, `${prefix}:`);
+      removeFile.run(path);
     }
     writeMeta('codex_forks', '1');
     handle.exec('commit');
@@ -132,14 +139,6 @@ function clearCodexForks(handle: DatabaseSync): void {
     handle.exec('rollback');
     throw error;
   }
-}
-
-/** Move the machine and every stored day is an hour or a date out, so redo them once. */
-function rebucket(handle: DatabaseSync): void {
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'unknown';
-  if (readMeta('timezone') === zone) return;
-  handle.exec(REBUCKET);
-  writeMeta('timezone', zone);
 }
 
 export function readMeta(key: string): string | null {
