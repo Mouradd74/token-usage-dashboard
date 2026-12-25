@@ -17,6 +17,8 @@ This usage dashboard reads your local Claude Code, Codex and OpenCode transcript
 
 Everything happens locally, so your transcripts never leave your device.
 Stats are cached in a local SQLite DB, so that you get full history even after Claude and Codex have pruned old transcripts.
+
+When a Codex session is forked, the dashboard treats token counts written in the first second after the fork header as copied history. The first scan after this change rechecks available Codex files to correct past duplicates. It leaves cached usage for missing transcripts untouched.
 Cost estimates come from current published API rates.
 
 The dashboard shows:

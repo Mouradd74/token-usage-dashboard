@@ -34,15 +34,23 @@ export const codex: FileSource = {
 
   parse(path, text, state = {}): Parsed {
     const events: Event[] = [];
+    const replays: NonNullable<Parsed['replays']> = [];
     let windows: Window[] = [];
     const rollout = basename(path, '.jsonl');
-    let { session = '', project = '', model = 'unknown' } = state;
+    let { session = '', project = '', model = 'unknown', forkedAt = '' } = state;
 
+    let forkTime = Date.parse(forkedAt);
     for (const line of jsonLines(text)) {
       const payload = (line.payload ?? {}) as Record<string, unknown>;
       const kind = line.type === 'event_msg' ? payload.type : line.type;
 
       if (kind === 'session_meta') {
+        // Legacy forks replay the parent's session_meta as well as its counts.
+        if (forkedAt) continue;
+        if (payload.forked_from_id) {
+          forkedAt = String(line.timestamp);
+          forkTime = Date.parse(forkedAt);
+        }
         session = String(payload.session_id || payload.id || '');
         project = String(payload.cwd || '');
         continue;
@@ -61,8 +69,16 @@ export const codex: FileSource = {
       const ts = Date.parse(String(line.timestamp));
       if (Number.isNaN(ts)) continue;
 
+      const id = `codex:${rollout}:${num(running.total_tokens)}`;
+      // Copied counts are stamped in a burst just after the fork header.
+      const elapsed = ts - forkTime;
+      if (elapsed >= 0 && elapsed < 1000) {
+        replays.push({ id, ts });
+        continue;
+      }
+
       events.push({
-        id: `codex:${rollout}:${num(running.total_tokens)}`,
+        id,
         model,
         session: session || rollout,
         project,
@@ -83,6 +99,6 @@ export const codex: FileSource = {
       ].filter((entry): entry is Window => entry !== null);
     }
 
-    return { events, windows, state: { session, project, model } };
+    return { events, windows, replays, state: { session, project, model, forkedAt } };
   }
 };

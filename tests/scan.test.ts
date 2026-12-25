@@ -108,6 +108,39 @@ describe('rescanning a transcript that grew', () => {
     expect(rows('output')).toEqual([[10], [20]]);
   });
 
+  it('repairs a cached fork without dropping usage from missing transcripts', async () => {
+    const path = join(root, 'sessions', 'fork.jsonl');
+    const original = join(root, 'sessions', 'original.jsonl');
+    const header = codexLine('session_meta', { id: 'child', forked_from_id: 'parent' });
+    const parent = codexLine('session_meta', { id: 'parent' });
+    const own = codexCount(10).replace('10:00:00', '10:00:05');
+    writeFileSync(original, parent + codexCount(5));
+    writeFileSync(path, header + parent + codexCount(5) + own);
+
+    // Seed the cache as it looked when the reader counted the replay as new usage.
+    const { scan, rows } = await load();
+    const { codex } = await import('../src/lib/server/sources/codex');
+    const parse = codex.parse;
+    const old = vi.spyOn(codex, 'parse').mockImplementation((file, text) => {
+      const result = parse(file, text.replace(header, ''));
+      result.state = { session: 'parent', model: 'unknown', project: '' };
+      return result;
+    });
+    await scan();
+    old.mockRestore();
+    expect(rows('id')).toHaveLength(3);
+    renameSync(original, join(root, 'removed'));
+
+    const upgraded = await load();
+    await upgraded.scan();
+    expect(upgraded.rows('id, session')).toEqual([
+      ['codex:fork:10', 'child'],
+      ['codex:original:5', 'parent']
+    ]);
+    await upgraded.scan();
+    expect(upgraded.rows('id')).toHaveLength(2);
+  });
+
   it('counts archived Codex sessions without counting moved rollouts twice', async () => {
     const archive = join(root, 'archived_sessions');
     mkdirSync(archive);

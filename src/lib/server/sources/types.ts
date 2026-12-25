@@ -28,6 +28,8 @@ export type State = Record<string, string>;
 
 export type Parsed = {
   events: Event[];
+  /** Previously indexed events that a reread identified as copies. */
+  replays?: { id: string; ts: number }[];
   windows?: Window[];
   names?: Record<string, string>;
   state?: State;

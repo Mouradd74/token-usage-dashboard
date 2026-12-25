@@ -140,6 +140,27 @@ const rollout = (turns: [number, number][], repeatLast = false) => {
 };
 
 describe('the Codex reader', () => {
+  it('skips replayed counts and windows across chunks but keeps the fork identity', () => {
+    const header = JSON.stringify({
+      type: 'session_meta',
+      timestamp: '2026-09-08T09:01:00.000Z',
+      payload: { id: 'child', forked_from_id: 'roll-1', cwd: '/work/fork', history_mode: 'legacy' }
+    });
+    const start = codex.parse('/child.jsonl', header);
+    const replay = rollout([[10, 2]]).replace('09:01:00.000', '09:01:00.999');
+    const copied = codex.parse('/child.jsonl', replay, start.state);
+    expect(copied.events).toEqual([]);
+    expect(copied.windows).toEqual([]);
+
+    const own = rollout([[20, 3]])
+      .split('\n')
+      .at(-1)!
+      .replace('09:01:00.000', '09:01:01.000');
+    const next = codex.parse('/child.jsonl', own, copied.state);
+    expect(next.events).toMatchObject([{ session: 'child', project: '/work/fork', output: 3 }]);
+    expect(next.windows).toHaveLength(1);
+  });
+
   it('counts the repeated token_count at the end of a rollout only once', () => {
     const once = codex.parse(
       '/r.jsonl',
