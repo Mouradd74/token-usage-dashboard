@@ -108,37 +108,40 @@ describe('rescanning a transcript that grew', () => {
     expect(rows('output')).toEqual([[10], [20]]);
   });
 
-  it('repairs a cached fork without dropping usage from missing transcripts', async () => {
+  it('rebuilds available Codex files once and keeps history from missing files', async () => {
     const path = join(root, 'sessions', 'fork.jsonl');
-    const original = join(root, 'sessions', 'original.jsonl');
-    const header = codexLine('session_meta', { id: 'child', forked_from_id: 'parent' });
-    const parent = codexLine('session_meta', { id: 'parent' });
-    const own = codexCount(10).replace('10:00:00', '10:00:05');
-    writeFileSync(original, parent + codexCount(5));
-    writeFileSync(path, header + parent + codexCount(5) + own);
-
-    // Seed the cache as it looked when the reader counted the replay as new usage.
-    const { scan, rows } = await load();
-    const { codex } = await import('../src/lib/server/sources/codex');
-    const parse = codex.parse;
-    const old = vi.spyOn(codex, 'parse').mockImplementation((file, text) => {
-      const result = parse(file, text.replace(header, ''));
-      result.state = { session: 'parent', model: 'unknown', project: '' };
-      return result;
+    const header = codexLine('session_meta', {
+      id: 'child',
+      forked_from_id: 'parent',
+      cwd: '/new'
     });
-    await scan();
-    old.mockRestore();
-    expect(rows('id')).toHaveLength(3);
-    renameSync(original, join(root, 'removed'));
+    writeFileSync(path, header + codexCount(5) + codexCount(10).replace('10:00:00', '10:00:05'));
 
-    const upgraded = await load();
-    await upgraded.scan();
-    expect(upgraded.rows('id, session')).toEqual([
-      ['codex:fork:10', 'child'],
-      ['codex:original:5', 'parent']
+    await load();
+    const old = (await import('../src/lib/server/db')).db();
+    old.exec(`
+      delete from meta where key = 'codex_forks';
+      insert into events (id, tool, model, session, project, ts, day, dow, hour) values
+        ('codex:fork:5', 'codex', 'm', 'parent', '/p', 1, '1970-01-01', 4, 1),
+        ('codex:fork:10', 'codex', 'm', 'parent', '/p', 2, '1970-01-01', 4, 1),
+        ('codex:fork-old:5', 'codex', 'm', 'parent', '/p', 1, '1970-01-01', 4, 1);
+    `);
+    const file = old.prepare(
+      "insert into files (path, tool, size, mtime, events, scanned_at) values (?, 'codex', 1, 1, 1, 1)"
+    );
+    file.run(path);
+    file.run(join(root, 'sessions', 'fork-old.jsonl'));
+    old.close();
+
+    const { scan, rows } = await load();
+    expect(rows('id')).toEqual([['codex:fork-old:5']]);
+    await scan();
+    expect(rows('id, session, project')).toEqual([
+      ['codex:fork-old:5', 'parent', '/p'],
+      ['codex:fork:10', 'child', '/new']
     ]);
-    await upgraded.scan();
-    expect(upgraded.rows('id')).toHaveLength(2);
+    const reopened = await load();
+    expect(reopened.rows('id')).toHaveLength(2);
   });
 
   it('counts archived Codex sessions without counting moved rollouts twice', async () => {

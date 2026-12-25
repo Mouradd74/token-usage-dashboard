@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, mkdirSync } from 'node:fs';
+import { basename, dirname } from 'node:path';
 import { config } from './config';
 
 /** Bump to throw away scanned rows and read every source file again. */
@@ -73,6 +73,7 @@ export function db(): DatabaseSync {
     writeMeta('schema', String(SCHEMA));
   }
   handle.exec(TABLES);
+  clearCodexForks(handle);
   addColumns(handle);
   rebucket(handle);
   return handle;
@@ -107,6 +108,31 @@ update events set
   dow = cast(strftime('%w', ts / 1000, 'unixepoch', 'localtime') as integer),
   hour = cast(strftime('%H', ts / 1000, 'unixepoch', 'localtime') as integer)
 `;
+
+// Rebuild Codex usage once with the fork-aware reader. Deleted transcripts
+// cannot be scanned again, so their cached events must survive.
+function clearCodexForks(handle: DatabaseSync): void {
+  if (readMeta('codex_forks')) return;
+  const files = handle.prepare("select path from files where tool = 'codex'").all();
+  const remove = handle.prepare("delete from events where tool = 'codex' and id >= ? and id < ?");
+  const forget = handle.prepare('delete from files where path = ?');
+  handle.exec('begin');
+  try {
+    for (const { path } of files) {
+      if (typeof path !== 'string' || !existsSync(path)) continue;
+      const prefix = `codex:${basename(path, '.jsonl')}:`;
+      // Event IDs end in a decimal total. Bound the prefix lookup by the next
+      // character after '9' so SQLite can use the primary key index.
+      remove.run(prefix + '0', prefix + ':');
+      forget.run(path);
+    }
+    writeMeta('codex_forks', '1');
+    handle.exec('commit');
+  } catch (error) {
+    handle.exec('rollback');
+    throw error;
+  }
+}
 
 /** Move the machine and every stored day is an hour or a date out, so redo them once. */
 function rebucket(handle: DatabaseSync): void {

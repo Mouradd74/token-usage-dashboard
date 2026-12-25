@@ -133,10 +133,6 @@ async function scanSource(source: Source): Promise<SourceStat> {
     ).map((row) => [row.path, row])
   );
   const insert = handle.prepare(INSERT);
-  const insertFork = handle.prepare(
-    INSERT + ', session = excluded.session, project = excluded.project'
-  );
-  const removeReplay = handle.prepare('delete from events where tool = ? and id = ? and ts = ?');
   const insertWindow = handle.prepare(INSERT_WINDOW);
   const insertName = handle.prepare(INSERT_NAME);
   const touch = handle.prepare(
@@ -151,13 +147,9 @@ async function scanSource(source: Source): Promise<SourceStat> {
 
   const save = (path: string, mtime: number, { parsed, size, events }: Part) => {
     handle.exec('begin');
-    for (const replay of parsed.replays ?? []) {
-      removeReplay.run(source.id, replay.id, replay.ts);
-    }
-    const upsert = parsed.state?.forkedAt ? insertFork : insert;
     for (const event of parsed.events) {
       const at = new Date(event.ts);
-      upsert.run(
+      insert.run(
         event.id,
         source.id,
         event.model,
@@ -208,22 +200,13 @@ async function scanSource(source: Source): Promise<SourceStat> {
       continue;
     }
 
-    try {
-      // Older checkpoints cannot distinguish replayed counts. Reread
-      // available Codex files once, keeping rows from transcripts that are gone.
-      let cached = known.get(path);
-      if (
-        source.id === 'codex' &&
-        cached &&
-        JSON.parse(cached.state ?? '{}').forkedAt === undefined
-      ) {
-        cached = undefined;
-      }
-      if (cached && cached.size === size && cached.mtime === mtime) {
-        state.events += cached.events;
-        continue;
-      }
+    const cached = known.get(path);
+    if (cached && cached.size === size && cached.mtime === mtime) {
+      state.events += cached.events;
+      continue;
+    }
 
+    try {
       let events = 0;
       for await (const part of readParts(source, path, size, cached)) {
         save(path, mtime, part);

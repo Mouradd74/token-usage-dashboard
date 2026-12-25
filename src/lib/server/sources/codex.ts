@@ -2,6 +2,8 @@ import { basename } from 'node:path';
 import { config } from '../config';
 import { jsonLines, num, type Event, type FileSource, type Parsed, type Window } from './types';
 
+const COPY_MS = 1000;
+
 type Usage = Record<string, number>;
 type Limit = { used_percent?: number; window_minutes?: number; resets_at?: number };
 
@@ -34,12 +36,10 @@ export const codex: FileSource = {
 
   parse(path, text, state = {}): Parsed {
     const events: Event[] = [];
-    const replays: NonNullable<Parsed['replays']> = [];
     let windows: Window[] = [];
     const rollout = basename(path, '.jsonl');
-    let { session = '', project = '', model = 'unknown', forkedAt = '' } = state;
+    let { session = '', project = '', model = 'unknown', forkedAt = '', lastCopy = '' } = state;
 
-    let forkTime = Date.parse(forkedAt);
     for (const line of jsonLines(text)) {
       const payload = (line.payload ?? {}) as Record<string, unknown>;
       const kind = line.type === 'event_msg' ? payload.type : line.type;
@@ -47,10 +47,7 @@ export const codex: FileSource = {
       if (kind === 'session_meta') {
         // Legacy forks replay the parent's session_meta as well as its counts.
         if (forkedAt) continue;
-        if (payload.forked_from_id) {
-          forkedAt = String(line.timestamp);
-          forkTime = Date.parse(forkedAt);
-        }
+        if (payload.forked_from_id) forkedAt = String(line.timestamp);
         session = String(payload.session_id || payload.id || '');
         project = String(payload.cwd || '');
         continue;
@@ -71,11 +68,9 @@ export const codex: FileSource = {
 
       const id = `codex:${rollout}:${num(running.total_tokens)}`;
       // Copied counts are stamped in a burst just after the fork header.
-      const elapsed = ts - forkTime;
-      if (elapsed >= 0 && elapsed < 1000) {
-        replays.push({ id, ts });
-        continue;
-      }
+      if (forkedAt && ts - Date.parse(forkedAt) < COPY_MS) lastCopy = id;
+      // Codex can repeat the last copied count well after that burst.
+      if (id === lastCopy) continue;
 
       events.push({
         id,
@@ -99,6 +94,6 @@ export const codex: FileSource = {
       ].filter((entry): entry is Window => entry !== null);
     }
 
-    return { events, windows, replays, state: { session, project, model, forkedAt } };
+    return { events, windows, state: { session, project, model, forkedAt, lastCopy } };
   }
 };

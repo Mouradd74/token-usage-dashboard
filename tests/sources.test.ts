@@ -161,6 +161,25 @@ describe('the Codex reader', () => {
     expect(next.windows).toHaveLength(1);
   });
 
+  it('ignores the last copied total even if Codex repeats it in a later chunk', () => {
+    const header = JSON.stringify({
+      type: 'session_meta',
+      timestamp: '2026-09-08T09:01:00.000Z',
+      payload: { id: 'child', forked_from_id: 'parent' }
+    });
+    const count = rollout([[10, 2]])
+      .split('\n')
+      .at(-1)!;
+    const initial = codex.parse(
+      '/fork.jsonl',
+      header + '\n' + count.replace('09:01:00', '09:00:59')
+    );
+    expect(initial.events).toEqual([]);
+    const later = codex.parse('/fork.jsonl', count.replace('09:01:00', '09:01:05'), initial.state);
+    expect(later.events).toEqual([]);
+    expect(later.windows).toEqual([]);
+  });
+
   it('counts the repeated token_count at the end of a rollout only once', () => {
     const once = codex.parse(
       '/r.jsonl',
